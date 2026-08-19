@@ -1,0 +1,1019 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+<meta name="theme-color" content="#0b0e1a"/>
+<meta name="description" content="Download any YouTube video as MP4 or audio as MP3. Search, pick quality, track progress live."/>
+<title>Yank · YouTube Downloader</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/static/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="/static/icon-512.png" sizes="512x512" type="image/png">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Yank">
+
+<meta property="og:type" content="website">
+<meta property="og:title" content="Yank · YouTube Downloader">
+<meta property="og:description" content="Download any YouTube video as MP4, or its audio as MP3 — with live progress.">
+<meta property="og:image" content="https://paradox-pastrami-portside.ngrok-free.dev/static/og-image.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Yank · YouTube Downloader">
+<meta name="twitter:description" content="Download any YouTube video as MP4, or its audio as MP3 — with live progress.">
+<meta name="twitter:image" content="https://paradox-pastrami-portside.ngrok-free.dev/static/og-image.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0b0e1a;
+    --surface: rgba(255,255,255,0.045);
+    --border: rgba(255,255,255,0.09);
+    --text: #eef0f8;
+    --muted: #8b90a8;
+    --glow-a: #ff5d73;   /* coral — video */
+    --glow-b: #ffb454;   /* amber — audio */
+    --accent-grad: linear-gradient(120deg, var(--glow-a), var(--glow-b));
+    --ok: #4ade80;
+    --err: #ff7a8a;
+    --radius: 18px;
+    --font-display: 'Bricolage Grotesque', system-ui, sans-serif;
+    --font-body: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-body);
+    min-height: 100dvh;
+    padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+    display: flex; flex-direction: column; align-items: center;
+    overflow-x: hidden;
+  }
+  /* ambient backdrop: two soft light pools, like a screen glowing in a dark room */
+  body::before {
+    content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background:
+      radial-gradient(52vmax 40vmax at 85% -10%, rgba(255,93,115,0.14), transparent 60%),
+      radial-gradient(46vmax 36vmax at 5% 108%, rgba(255,180,84,0.10), transparent 60%);
+  }
+
+  .app { width: 100%; max-width: 460px; display: flex; flex-direction: column; flex: 1; }
+
+  /* HEADER */
+  .topbar {
+    position: sticky; top: max(12px, env(safe-area-inset-top)); z-index: 20;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 12px 10px 14px; margin-bottom: 24px; gap: 12px;
+    background: rgba(11,14,26,0.68);
+    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    border-radius: 16px;
+    box-shadow: 0 10px 34px rgba(0,0,0,0.34);
+  }
+  .topbar::before {
+    content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px;
+    background: linear-gradient(160deg, rgba(255,255,255,0.2), rgba(255,255,255,0.03) 45%, rgba(255,93,115,0.18));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor; mask-composite: exclude;
+    pointer-events: none;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .brand-mark {
+    width: 38px; height: 38px; border-radius: 12px; flex-shrink: 0;
+    display: grid; place-items: center;
+    box-shadow: 0 6px 24px rgba(255,93,115,0.35);
+  }
+  .brand-mark img { width: 100%; height: 100%; border-radius: inherit; }
+  .brand-name {
+    font-family: var(--font-display);
+    font-weight: 800; font-size: 17px; letter-spacing: 0.01em; white-space: nowrap;
+  }
+  .brand-name small { display: block; font-family: var(--font-body); font-weight: 400; font-size: 11.5px; color: var(--muted); letter-spacing: 0.04em; }
+
+  /* NAV TABS */
+  .nav {
+    display: flex; gap: 4px; padding: 4px;
+    background: rgba(0,0,0,0.32); border: 1px solid var(--border); border-radius: 12px;
+  }
+  .nav button {
+    border: none; background: none; color: var(--muted); cursor: pointer;
+    font-family: var(--font-display); font-weight: 600; font-size: 13px;
+    padding: 8px 14px; border-radius: 9px; transition: all .2s;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .nav button svg { width: 14px; height: 14px; fill: currentColor; }
+  .nav button.on { background: linear-gradient(120deg, rgba(255,93,115,0.24), rgba(255,180,84,0.16)); color: var(--text); }
+  .nav .count {
+    font-size: 10.5px; font-weight: 700; min-width: 17px; padding: 1px 5px; border-radius: 20px;
+    background: rgba(255,93,115,0.22); color: var(--glow-a); text-align: center;
+  }
+
+  .layout { display: flex; flex-direction: column; }
+  .page { display: none; }
+  .page.on { display: block; }
+
+  h1 {
+    font-family: var(--font-display);
+    font-size: clamp(30px, 8.5vw, 40px);
+    font-weight: 800; line-height: 1.05; letter-spacing: -0.02em;
+    margin-bottom: 8px;
+  }
+  h1 em {
+    font-style: normal;
+    background: var(--accent-grad);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .tagline { color: var(--muted); font-size: 14.5px; margin-bottom: 26px; }
+
+  /* CARD */
+  .card {
+    position: relative;
+    background: var(--surface);
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    border-radius: var(--radius);
+    padding: 16px;
+    margin-bottom: 14px;
+  }
+  /* gradient hairline border via mask */
+  .card::before {
+    content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px;
+    background: linear-gradient(160deg, rgba(255,255,255,0.22), rgba(255,255,255,0.04) 40%, rgba(255,93,115,0.18));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor; mask-composite: exclude;
+    pointer-events: none;
+  }
+
+  /* URL / SEARCH INPUT */
+  .url-row { display: flex; gap: 8px; }
+  .url-field { position: relative; flex: 1; min-width: 0; }
+  .url-field input {
+    width: 100%; padding: 15px 44px 15px 16px;
+    background: rgba(0,0,0,0.32);
+    border: 1px solid var(--border); border-radius: 13px;
+    color: var(--text); font-size: 15px; font-family: var(--font-body);
+    transition: border-color .2s, box-shadow .2s;
+  }
+  .url-field input::placeholder { color: #575d78; }
+  .url-field input:focus {
+    outline: none; border-color: var(--glow-a);
+    box-shadow: 0 0 0 3px rgba(255,93,115,0.18);
+  }
+  .paste-btn {
+    position: absolute; right: 6px; top: 50%; translate: 0 -50%;
+    width: 34px; height: 34px; border-radius: 9px;
+    border: none; background: rgba(255,255,255,0.07); color: var(--muted);
+    cursor: pointer; display: grid; place-items: center;
+    transition: background .2s, color .2s;
+  }
+  .paste-btn:hover { background: rgba(255,255,255,0.13); color: var(--text); }
+  .paste-btn svg { width: 15px; height: 15px; fill: currentColor; }
+
+  .fetch-btn {
+    padding: 0 20px; border: none; border-radius: 13px;
+    background: rgba(255,255,255,0.1); color: var(--text);
+    font-size: 14.5px; font-weight: 600; font-family: var(--font-display);
+    cursor: pointer; transition: background .2s;
+    min-width: 74px;
+  }
+  .fetch-btn:hover { background: rgba(255,255,255,0.16); }
+  .fetch-btn:disabled { opacity: .5; cursor: wait; }
+  .hint { font-size: 12px; color: #575d78; padding: 10px 4px 0; }
+
+  /* STATUS */
+  .status { display: none; align-items: center; gap: 10px; padding: 14px 4px 2px; font-size: 14px; color: var(--muted); }
+  .status.show { display: flex; }
+  .status.error { color: var(--err); }
+  .dot-spin {
+    width: 16px; height: 16px; flex-shrink: 0; border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.15); border-top-color: var(--glow-a);
+    animation: spin .7s linear infinite;
+  }
+  @keyframes spin { to { rotate: 360deg; } }
+
+  /* EMPTY STATE (desktop only) */
+  .placeholder {
+    display: none;
+    border: 1.5px dashed rgba(255,255,255,0.13);
+    border-radius: var(--radius);
+    min-height: 320px;
+    place-items: center; text-align: center;
+    color: #575d78; font-size: 14px;
+    padding: 24px;
+  }
+  .placeholder img { width: min(200px, 60%); height: auto; margin-bottom: 14px; }
+  .placeholder.hidden { display: none !important; }
+
+  /* SEARCH RESULTS */
+  .results { display: none; animation: rise .4s ease both; }
+  .results.show { display: block; }
+  .result {
+    display: flex; gap: 12px; width: 100%; text-align: left;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 10px; margin-bottom: 10px; cursor: pointer;
+    color: var(--text); font-family: var(--font-body);
+    transition: border-color .2s, background .2s, transform .2s, box-shadow .2s;
+  }
+  .result:hover {
+    border-color: rgba(255,93,115,0.5); background: rgba(255,255,255,0.07);
+    transform: translateY(-2px);
+    box-shadow: 0 10px 26px rgba(255,93,115,0.14);
+  }
+  .result img {
+    width: 116px; aspect-ratio: 16/9; object-fit: cover;
+    border-radius: 9px; background: #000; flex-shrink: 0;
+  }
+  .result .r-meta { min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 3px; }
+  .result .r-title {
+    font-size: 13.5px; font-weight: 600; line-height: 1.3;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .result .r-sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* PREVIEW */
+  .preview { display: none; animation: rise .5s cubic-bezier(.2,.9,.3,1) both; }
+  .preview.show { display: block; }
+  .preview .card { animation: rise .45s cubic-bezier(.2,.9,.3,1) .08s both; }
+  @keyframes rise { from { opacity: 0; translate: 0 14px; } to { opacity: 1; translate: 0 0; } }
+
+  .back-row { display: none; margin-bottom: 10px; }
+  .back-row.show { display: block; }
+  .back-btn {
+    border: none; background: none; color: var(--muted); cursor: pointer;
+    font-size: 13px; font-weight: 600; font-family: var(--font-display);
+    display: inline-flex; align-items: center; gap: 6px; padding: 6px 4px;
+  }
+  .back-btn:hover { color: var(--text); }
+  .back-btn svg { width: 14px; height: 14px; fill: currentColor; }
+
+  .thumb-wrap { position: relative; border-radius: 13px; overflow: hidden; aspect-ratio: 16/9; background: #000; }
+  .thumb-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumb-wrap::after {
+    content: ''; position: absolute; inset: 0;
+    background: linear-gradient(to top, rgba(6,8,16,0.88) 0%, transparent 55%);
+  }
+  .duration-chip {
+    position: absolute; right: 10px; top: 10px; z-index: 1;
+    background: rgba(0,0,0,0.72); backdrop-filter: blur(4px);
+    padding: 4px 9px; border-radius: 7px;
+    font-size: 12px; font-weight: 600; letter-spacing: .03em;
+  }
+  .thumb-meta { position: absolute; left: 12px; right: 12px; bottom: 10px; z-index: 1; }
+  .v-title {
+    font-family: var(--font-display); font-weight: 600;
+    font-size: 15.5px; line-height: 1.3;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .v-channel { font-size: 12.5px; color: #c3c7d9; margin-top: 3px; }
+
+  /* SEGMENTED SWITCH — signature element */
+  .kind-switch {
+    position: relative; display: grid; grid-template-columns: 1fr 1fr;
+    background: rgba(0,0,0,0.32); border: 1px solid var(--border);
+    border-radius: 14px; padding: 4px; margin-top: 14px;
+  }
+  .kind-switch .thumb {
+    position: absolute; top: 4px; bottom: 4px; left: 4px;
+    width: calc(50% - 4px); border-radius: 11px;
+    background: var(--accent-grad);
+    transition: translate .3s cubic-bezier(.3,1.3,.4,1), filter .3s;
+    box-shadow: 0 4px 18px rgba(255,120,90,0.35);
+  }
+  .kind-switch[data-kind="audio"] .thumb { translate: 100% 0; filter: hue-rotate(18deg); }
+  .kind-btn {
+    position: relative; z-index: 1;
+    padding: 12px 0; border: none; background: none; cursor: pointer;
+    font-family: var(--font-display); font-weight: 600; font-size: 14.5px;
+    color: var(--muted); transition: color .25s;
+    display: flex; align-items: center; justify-content: center; gap: 7px;
+  }
+  .kind-btn svg { width: 15px; height: 15px; fill: currentColor; }
+  .kind-btn.on { color: #1c0d10; }
+
+  /* QUALITY CHIPS — wrap so nothing gets clipped */
+  .quality-row {
+    display: flex; flex-wrap: wrap; gap: 8px;
+    padding: 14px 2px 4px;
+  }
+  .q-label { width: 100%; font-size: 11.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #575d78; }
+  .q-chip {
+    padding: 8px 16px; border-radius: 30px;
+    border: 1px solid var(--border); background: rgba(0,0,0,0.25);
+    color: var(--muted); font-size: 13.5px; font-weight: 600; cursor: pointer;
+    transition: all .2s;
+  }
+  .q-chip:hover { color: var(--text); border-color: rgba(255,255,255,0.25); transform: translateY(-1px); }
+  .q-chip.on {
+    color: var(--text); border-color: var(--glow-a);
+    background: rgba(255,93,115,0.13);
+  }
+  .quality-row.hidden { display: none; }
+
+  /* DOWNLOAD BUTTON */
+  .dl-btn-wrap { position: relative; margin-top: 14px; }
+  .dl-btn {
+    position: relative; overflow: hidden;
+    width: 100%; padding: 17px;
+    border: none; border-radius: 14px; cursor: pointer;
+    font-family: var(--font-display); font-weight: 800; font-size: 16.5px; letter-spacing: .01em;
+    color: #1c0d10; background: var(--accent-grad); background-size: 160% 160%;
+    display: flex; align-items: center; justify-content: center; gap: 9px;
+    transition: transform .15s, box-shadow .2s;
+    box-shadow: 0 8px 30px rgba(255,110,95,0.30);
+  }
+  .dl-btn svg { width: 17px; height: 17px; fill: currentColor; flex-shrink: 0; }
+  .dl-btn:hover { box-shadow: 0 10px 38px rgba(255,110,95,0.45); }
+  .dl-btn:active { transform: scale(.98); }
+  .dl-btn:disabled { cursor: wait; animation: shimmer 1.6s ease infinite; filter: saturate(0.6); }
+  @keyframes shimmer {
+    0%,100% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+  }
+  .dl-btn:not(:disabled)::after {
+    content: ''; position: absolute; inset: 0; border-radius: inherit;
+    background: radial-gradient(circle at var(--mx,50%) var(--my,50%), rgba(255,255,255,0.3), transparent 65%);
+    opacity: 0; transition: opacity .25s;
+    pointer-events: none;
+  }
+  .dl-btn:not(:disabled):hover::after { opacity: 1; }
+
+  /* PROGRESS */
+  .progress { display: none; margin-top: 14px; }
+  .progress.show { display: block; animation: rise .3s ease both; }
+  .p-track {
+    height: 10px; border-radius: 20px; overflow: hidden;
+    background: rgba(0,0,0,0.4); border: 1px solid var(--border);
+  }
+  .p-fill {
+    height: 100%; width: 0%; border-radius: 20px;
+    background: var(--accent-grad); background-size: 200% 100%;
+    animation: shimmer 1.4s linear infinite;
+    transition: width .35s ease;
+  }
+  .p-meta { display: flex; justify-content: space-between; gap: 10px; padding: 8px 2px 0; font-size: 12.5px; color: var(--muted); }
+  .p-meta b { color: var(--text); font-weight: 600; }
+
+  /* SUCCESS */
+  .done { display: none; margin-top: 14px; animation: rise .4s cubic-bezier(.2,.9,.3,1) both; }
+  .done.show { display: block; }
+  .done-card .done-check { animation: pop .3s cubic-bezier(.3,1.3,.4,1) .15s both; }
+  @keyframes pop { 0% { scale: 0; } 100% { scale: 1; } }
+  .done-card {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    background: rgba(74,222,128,0.08); border: 1px solid rgba(74,222,128,0.25);
+    border-radius: 14px; padding: 14px;
+  }
+  .done-check {
+    width: 36px; height: 36px; flex-shrink: 0; border-radius: 50%;
+    background: rgba(74,222,128,0.15); color: var(--ok);
+    display: grid; place-items: center;
+  }
+  .done-check svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+  .done-meta { flex: 1; min-width: 0; }
+  .done-name { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .done-size { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .save-btn {
+    flex-shrink: 0; text-decoration: none; border: none; cursor: pointer;
+    background: var(--ok); color: #06230f;
+    padding: 10px 16px; border-radius: 10px;
+    font-size: 13.5px; font-weight: 700; font-family: var(--font-display);
+    transition: filter .2s;
+    animation: save-pulse 2s ease-in-out infinite;
+  }
+  .save-btn:hover { filter: brightness(1.1); }
+  @keyframes save-pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(74,222,128,0.45); }
+    50% { box-shadow: 0 0 0 8px rgba(74,222,128,0); }
+  }
+
+  /* LIBRARY */
+  .lib-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 16px; }
+  .lib-head h2 { font-family: var(--font-display); font-size: 24px; font-weight: 800; }
+  .lib-head span { font-size: 13px; color: var(--muted); }
+  .lib-item {
+    display: flex; align-items: center; gap: 12px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 12px; margin-bottom: 10px;
+    transition: border-color .2s, background .2s, transform .2s, box-shadow .2s;
+  }
+  .lib-item:hover {
+    border-color: rgba(255,255,255,0.16); background: rgba(255,255,255,0.06);
+    transform: translateY(-2px);
+    box-shadow: 0 10px 24px rgba(0,0,0,0.28);
+  }
+  .lib-icon {
+    width: 40px; height: 40px; flex-shrink: 0; border-radius: 11px;
+    display: grid; place-items: center;
+  }
+  .lib-icon.video { background: rgba(255,93,115,0.14); color: var(--glow-a); }
+  .lib-icon.audio { background: rgba(255,180,84,0.14); color: var(--glow-b); }
+  .lib-icon svg { width: 18px; height: 18px; fill: currentColor; }
+  .lib-meta { flex: 1; min-width: 0; }
+  .lib-name { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lib-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .lib-track { font-size: 11px; color: #575d78; margin-top: 3px; }
+  .lib-track a { color: var(--glow-a); text-decoration: none; }
+  .lib-track a:hover { text-decoration: underline; }
+  .lib-actions { display: flex; gap: 6px; flex-shrink: 0; }
+  .icon-btn {
+    width: 36px; height: 36px; border-radius: 10px; border: none; cursor: pointer;
+    background: rgba(255,255,255,0.07); color: var(--muted);
+    display: grid; place-items: center; text-decoration: none;
+    transition: background .2s, color .2s;
+  }
+  .icon-btn:hover { background: rgba(255,255,255,0.14); color: var(--text); }
+  .icon-btn.danger:hover { background: rgba(255,122,138,0.15); color: var(--err); }
+  .icon-btn svg { width: 16px; height: 16px; fill: currentColor; }
+  .lib-empty { text-align: center; color: #575d78; font-size: 14px; padding: 60px 20px; }
+
+  /* TOAST */
+  .toast {
+    position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); translate: -50% 0; z-index: 50;
+    background: #1a1e30; border: 1px solid var(--border); color: var(--text);
+    padding: 12px 18px; border-radius: 12px; font-size: 13.5px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+    opacity: 0; pointer-events: none; transition: opacity .25s, translate .25s;
+    max-width: min(92vw, 480px);
+  }
+  .toast.show { opacity: 1; translate: -50% -6px; }
+  .toast.error { border-color: rgba(255,122,138,0.4); color: var(--err); }
+
+  footer { margin-top: auto; padding-top: 30px; font-size: 12px; color: #4c5168; text-align: center; }
+
+  :focus-visible { outline: 2px solid var(--glow-b); outline-offset: 2px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+  }
+
+  /* ===== SMALL PHONES ===== */
+  @media (max-width: 640px) {
+    .brand-name small { display: none; }
+    .nav button span.txt { display: none; }
+  }
+  @media (max-width: 380px) {
+    .result img { width: 96px; }
+  }
+
+  /* ===== TABLET ===== */
+  @media (min-width: 500px) {
+    .app { max-width: 560px; }
+  }
+
+  /* ===== DESKTOP: two-column layout ===== */
+  @media (min-width: 920px) {
+    .app { max-width: 1060px; }
+    body { padding-top: max(28px, env(safe-area-inset-top)); }
+    .topbar { margin-bottom: 44px; }
+    .split {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+      gap: 56px;
+      align-items: start;
+    }
+    .split-left { position: sticky; top: 96px; }
+    h1 { font-size: clamp(40px, 4.6vw, 56px); margin-bottom: 12px; }
+    .tagline { font-size: 16px; margin-bottom: 32px; }
+    .placeholder { display: grid; }
+    .card { padding: 18px; }
+    footer { padding-top: 44px; }
+    #page-library { max-width: 720px; margin: 0 auto; width: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-mark">
+        <img src="/static/icon-192.png" alt="Yank" width="38" height="38">
+      </div>
+      <div class="brand-name">Yank<small>YouTube Downloader</small></div>
+    </div>
+    <nav class="nav" role="tablist" aria-label="Pages">
+      <button id="nav-download" class="on" onclick="showPage('download')" role="tab" aria-selected="true">
+        <svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+        <span class="txt">Download</span>
+      </button>
+      <button id="nav-library" onclick="showPage('library')" role="tab" aria-selected="false">
+        <svg viewBox="0 0 24 24"><path d="M4 6H2v14a2 2 0 0 0 2 2h14v-2H4V6zm16-4H8a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zm-9 11V5l6 4.5-6 4.5z"/></svg>
+        <span class="txt">Library</span>
+        <span id="lib-count" class="count" hidden>0</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ============ DOWNLOAD PAGE ============ -->
+  <div id="page-download" class="page on">
+    <div class="split">
+      <div class="split-left">
+        <h1>Paste a link<br>or <em>just search.</em></h1>
+        <p class="tagline">Grab any YouTube video as MP4, or its audio as MP3 — with live progress.</p>
+
+        <div class="card">
+          <div class="url-row">
+            <div class="url-field">
+              <input id="url" type="text" inputmode="search" autocomplete="off" spellcheck="false"
+                     placeholder="YouTube link or search words…" />
+              <button class="paste-btn" onclick="pasteUrl()" title="Paste from clipboard" aria-label="Paste from clipboard">
+                <svg viewBox="0 0 24 24"><path d="M19 2h-4.18C14.4.84 13.3 0 12 0S9.6.84 9.18 2H5a2 2 0 0 0-2 2v18a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zm-7 0a1 1 0 1 1 0 2 1 1 0 0 1 0-2zm7 20H5V4h2v3h10V4h2v18z"/></svg>
+              </button>
+            </div>
+            <button id="fetch" class="fetch-btn" onclick="go()">Go</button>
+          </div>
+          <div id="status" class="status"><div class="dot-spin"></div><span id="status-text"></span></div>
+          <div class="hint">Tip: type song or video keywords to search · Press <kbd style="background:rgba(255,255,255,0.1);padding:1px 6px;border-radius:4px;font-size:11px">Enter</kbd> to go</div>
+        </div>
+      </div>
+
+      <div class="split-right">
+        <div id="placeholder" class="placeholder">
+          <div>
+            <img src="/static/empty-state.png" alt="" width="200" height="178">
+            <div>Paste a link or search to see<br>videos appear here</div>
+          </div>
+        </div>
+
+        <!-- search results -->
+        <div id="results" class="results"></div>
+
+        <!-- preview / download -->
+        <div id="preview" class="preview">
+          <div id="back-row" class="back-row">
+            <button class="back-btn" onclick="backToResults()">
+              <svg viewBox="0 0 24 24"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>
+              Back to results
+            </button>
+          </div>
+          <div class="card">
+            <div class="thumb-wrap">
+              <img id="thumb" src="" alt=""/>
+              <span id="duration" class="duration-chip"></span>
+              <div class="thumb-meta">
+                <div id="title" class="v-title"></div>
+                <div id="channel" class="v-channel"></div>
+              </div>
+            </div>
+
+            <div id="kind-switch" class="kind-switch" data-kind="video" role="tablist" aria-label="Download type">
+              <div class="thumb" aria-hidden="true"></div>
+              <button class="kind-btn on" data-kind="video" onclick="setKind('video')" role="tab" aria-selected="true">
+                <svg viewBox="0 0 24 24"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11l-4 4z"/></svg>
+                Video · MP4
+              </button>
+              <button class="kind-btn" data-kind="audio" onclick="setKind('audio')" role="tab" aria-selected="false">
+                <svg viewBox="0 0 24 24"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg>
+                Audio · MP3
+              </button>
+            </div>
+
+            <div id="quality-row" class="quality-row"></div>
+            <div id="bitrate-row" class="quality-row hidden">
+              <span class="q-label">MP3 quality</span>
+              <button class="q-chip" data-b="128" onclick="setBitrate('128', this)">128 kbps</button>
+              <button class="q-chip on" data-b="192" onclick="setBitrate('192', this)">192 kbps</button>
+              <button class="q-chip" data-b="320" onclick="setBitrate('320', this)">320 kbps</button>
+            </div>
+
+            <div class="dl-btn-wrap">
+              <button id="dl" class="dl-btn" onclick="startDownload()">
+                <svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+                <span id="dl-label">Download video</span>
+              </button>
+            </div>
+
+            <div id="progress" class="progress" aria-live="polite">
+              <div class="p-track"><div id="p-fill" class="p-fill"></div></div>
+              <div class="p-meta">
+                <span id="p-state">Starting…</span>
+                <span><b id="p-pct">0%</b> <span id="p-speed"></span> <span id="p-eta"></span></span>
+              </div>
+            </div>
+
+            <div id="done" class="done">
+              <div class="done-card">
+                <div class="done-check"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div>
+                <div class="done-meta">
+                  <div id="done-name" class="done-name"></div>
+                  <div id="done-size" class="done-size"></div>
+                </div>
+                <a id="save" class="save-btn" href="#">Save file</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ LIBRARY PAGE ============ -->
+  <div id="page-library" class="page">
+    <div class="lib-head">
+      <h2>Your library</h2>
+      <div style="display:flex;align-items:center;gap:8px">
+        <span id="lib-sub">Files stored on this server</span>
+        <button id="clear-lib" class="icon-btn danger" onclick="clearLibrary()" title="Remove all files" aria-label="Remove all files" hidden>
+          <svg viewBox="0 0 24 24" style="width:15px;height:15px"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+        </button>
+      </div>
+    </div>
+    <div id="lib-list"></div>
+  </div>
+
+  <footer>Files are saved on the server and offered to your device. For personal use only.</footer>
+</div>
+
+<div id="toast" class="toast" role="status"></div>
+
+<script>
+  let kind = 'video';
+  let quality = 'best';
+  let bitrate = '192';
+  let currentUrl = '';
+  let fromSearch = false;
+  let pollTimer = null;
+
+  const $ = id => document.getElementById(id);
+  const esc = s => (s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const isUrl = s => /^(https?:\/\/)?([\w-]+\.)*(youtube\.com|youtu\.be)\/\S+/i.test(s.trim());
+
+  function toast(msg, isError) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.className = 'toast show' + (isError ? ' error' : '');
+    clearTimeout(t._h);
+    t._h = setTimeout(() => t.className = 'toast', 3500);
+  }
+
+  function setStatus(msg, isError) {
+    const s = $('status');
+    if (!msg) { s.className = 'status'; return; }
+    s.className = 'status show' + (isError ? ' error' : '');
+    s.querySelector('.dot-spin').style.display = isError ? 'none' : 'block';
+    $('status-text').textContent = msg;
+  }
+
+  /* ---------- pages ---------- */
+  function showPage(p) {
+    ['download', 'library'].forEach(name => {
+      $('page-' + name).classList.toggle('on', name === p);
+      const btn = $('nav-' + name);
+      btn.classList.toggle('on', name === p);
+      btn.setAttribute('aria-selected', name === p);
+    });
+    if (p === 'library') loadLibrary();
+  }
+
+  /* ---------- input ---------- */
+  async function pasteUrl() {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text) { $('url').value = text.trim(); go(); }
+    } catch { $('url').focus(); }
+  }
+
+  function go() {
+    const v = $('url').value.trim();
+    if (!v) { $('url').focus(); return; }
+    if (isUrl(v)) { fromSearch = false; fetchInfo(v); }
+    else searchVideos(v);
+  }
+
+  function resetRight() {
+    $('preview').classList.remove('show');
+    $('results').classList.remove('show');
+    $('placeholder').classList.remove('hidden');
+    $('done').classList.remove('show');
+    $('progress').classList.remove('show');
+  }
+
+  /* ---------- search ---------- */
+  async function searchVideos(query) {
+    $('fetch').disabled = true;
+    resetRight();
+    setStatus('Searching YouTube…');
+    try {
+      const r = await fetch('/api/search', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({query})
+      });
+      const data = await r.json();
+      if (data.error) { setStatus(data.error, true); return; }
+      renderResults(data.results || []);
+      setStatus('');
+    } catch {
+      setStatus('Could not reach the server. Is it running?', true);
+    } finally {
+      $('fetch').disabled = false;
+    }
+  }
+
+  function renderResults(list) {
+    const box = $('results');
+    if (!list.length) { setStatus('No results found', true); return; }
+    box.innerHTML = list.map((r, i) => `
+      <button class="result" onclick="pickResult(${i})">
+        <img src="${esc(r.thumbnail)}" alt="" loading="lazy"/>
+        <div class="r-meta">
+          <div class="r-title">${esc(r.title)}</div>
+          <div class="r-sub">${esc(r.channel || '')}${r.duration && r.duration !== '0:00' ? ' · ' + esc(r.duration) : ''}${r.views ? ' · ' + esc(r.views) + ' views' : ''}</div>
+        </div>
+      </button>`).join('');
+    box._data = list;
+    $('placeholder').classList.add('hidden');
+    box.classList.add('show');
+  }
+
+  function pickResult(i) {
+    const r = $('results')._data[i];
+    if (!r) return;
+    fromSearch = true;
+    fetchInfo(r.url);
+  }
+
+  function backToResults() {
+    $('preview').classList.remove('show');
+    $('results').classList.add('show');
+    stopPolling();
+  }
+
+  /* ---------- video info ---------- */
+  async function fetchInfo(url) {
+    currentUrl = url;
+    $('fetch').disabled = true;
+    $('preview').classList.remove('show');
+    $('done').classList.remove('show');
+    $('progress').classList.remove('show');
+    setStatus('Looking up video…');
+    try {
+      const r = await fetch('/api/video-info', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({url})
+      });
+      const data = await r.json();
+      if (data.error) { setStatus(data.error, true); return; }
+
+      $('thumb').src = data.thumbnail || '';
+      $('title').textContent = data.title || '';
+      $('channel').textContent = (data.channel || '') + (data.views ? ' · ' + data.views + ' views' : '');
+      $('duration').textContent = data.duration || '';
+      buildQualityChips(data.qualities || []);
+      setStatus('');
+      $('placeholder').classList.add('hidden');
+      $('results').classList.remove('show');
+      $('back-row').classList.toggle('show', fromSearch);
+      $('preview').classList.add('show');
+    } catch {
+      setStatus('Could not reach the server. Is it running?', true);
+    } finally {
+      $('fetch').disabled = false;
+    }
+  }
+
+  function fmtSize(bytes) {
+    if (!bytes) return '';
+    for (const u of ['B', 'KB', 'MB', 'GB']) {
+      if (bytes < 1024) return bytes.toFixed(1) + ' ' + u;
+      bytes /= 1024;
+    }
+    return bytes.toFixed(1) + ' TB';
+  }
+
+  function buildQualityChips(qualities) {
+    quality = 'best';
+    const row = $('quality-row');
+    const chips = [{v: 'best', label: 'Best'}]
+      .concat(qualities.map(q => {
+        let label = q.height + 'p';
+        if (q.fps && q.fps > 30) label += ' · ' + q.fps + 'fps';
+        const vc = q.vcodec || '';
+        const shortCodec = /^avc1/i.test(vc) ? 'H.264' : /^vp0?9/i.test(vc) ? 'VP9' : /^av01/i.test(vc) ? 'AV1' : '';
+        if (shortCodec) label += ' · ' + shortCodec;
+        if (q.filesize) label += ' · ~' + fmtSize(q.filesize);
+        return {v: String(q.height), label};
+      }));
+    row.innerHTML = '<span class="q-label">Video quality</span>' + chips.map(c =>
+      `<button class="q-chip${c.v === 'best' ? ' on' : ''}" data-q="${c.v}" onclick="setQuality('${c.v}', this)">${c.label}</button>`
+    ).join('');
+    syncRows();
+  }
+
+  function setQuality(q, el) {
+    quality = q;
+    document.querySelectorAll('#quality-row .q-chip').forEach(c => c.classList.toggle('on', c === el));
+  }
+
+  function setBitrate(b, el) {
+    bitrate = b;
+    document.querySelectorAll('#bitrate-row .q-chip').forEach(c => c.classList.toggle('on', c === el));
+  }
+
+  function syncRows() {
+    $('quality-row').classList.toggle('hidden', kind === 'audio');
+    $('bitrate-row').classList.toggle('hidden', kind !== 'audio');
+  }
+
+  function setKind(k) {
+    kind = k;
+    $('kind-switch').dataset.kind = k;
+    document.querySelectorAll('.kind-btn').forEach(b => {
+      const on = b.dataset.kind === k;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', on);
+    });
+    syncRows();
+    $('dl-label').textContent = k === 'audio' ? 'Download MP3' : 'Download video';
+    $('done').classList.remove('show');
+  }
+
+  /* ---------- download with live progress ---------- */
+  async function startDownload() {
+    if (!currentUrl) return;
+    const btn = $('dl');
+    btn.disabled = true;
+    $('done').classList.remove('show');
+    $('dl-label').textContent = 'Working…';
+    setProgress(0, 'Starting…', '', '');
+    $('progress').classList.add('show');
+    try {
+      const r = await fetch('/api/download', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({url: currentUrl, kind, quality, bitrate})
+      });
+      const data = await r.json();
+      if (data.error) { failDownload(data.error); return; }
+      pollProgress(data.job_id);
+    } catch {
+      failDownload('Download failed — check the server and try again.');
+    }
+  }
+
+  function pollProgress(jobId) {
+    stopPolling();
+    pollTimer = setInterval(async () => {
+      try {
+        const r = await fetch('/api/progress/' + jobId);
+        const j = await r.json();
+        if (j.error && !j.status) { failDownload(j.error); return; }
+        if (j.status === 'error') { failDownload(j.error || 'Download failed'); return; }
+        if (j.status === 'done') {
+          stopPolling();
+          setProgress(100, 'Done', '', '');
+          $('progress').classList.remove('show');
+          $('done-name').textContent = j.filename;
+          $('done-size').textContent = j.size + ' · tap Save file to store it';
+          $('save').href = j.download_url;
+          $('save').download = j.filename || '';
+          $('done').classList.add('show');
+          resetDlBtn();
+          autoSave(j.download_url, j.filename);
+          toast('Download ready ✓ — tap Save file below');
+          return;
+        }
+        const label = j.status === 'processing'
+          ? (kind === 'audio' ? 'Converting to MP3…' : 'Merging streams…')
+          : 'Downloading…';
+        setProgress(j.percent || 0, label, j.speed || '', j.eta ? 'ETA ' + j.eta : '');
+      } catch { /* transient network blip — keep polling */ }
+    }, 800);
+  }
+
+  function autoSave(url, filename) {
+    // best-effort only — mobile browsers routinely ignore a gesture-less
+    // programmatic click, so the "Save file" button is the real, guaranteed path
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename || '';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  function setProgress(pct, state, speed, eta) {
+    $('p-fill').style.width = pct + '%';
+    $('p-pct').textContent = (pct || 0) + '%';
+    $('p-state').textContent = state;
+    $('p-speed').textContent = speed;
+    $('p-eta').textContent = eta;
+  }
+
+  function failDownload(msg) {
+    stopPolling();
+    $('progress').classList.remove('show');
+    resetDlBtn();
+    toast(msg, true);
+  }
+
+  function resetDlBtn() {
+    $('dl').disabled = false;
+    $('dl-label').textContent = kind === 'audio' ? 'Download MP3' : 'Download video';
+  }
+
+  function stopPolling() {
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  }
+
+  /* ---------- library ---------- */
+  const ICON_VIDEO = '<svg viewBox="0 0 24 24"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11l-4 4z"/></svg>';
+  const ICON_AUDIO = '<svg viewBox="0 0 24 24"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg>';
+  const ICON_DL = '<svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>';
+  const ICON_TRASH = '<svg viewBox="0 0 24 24"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>';
+
+  async function loadLibrary() {
+    try {
+      const r = await fetch('/api/library');
+      const data = await r.json();
+      renderLibrary(data.items || []);
+    } catch {
+      toast('Could not load library', true);
+    }
+  }
+
+  function renderLibrary(items) {
+    const count = $('lib-count');
+    count.hidden = !items.length;
+    count.textContent = items.length;
+    $('lib-sub').textContent = items.length
+      ? items.length + (items.length === 1 ? ' file' : ' files') + ' on this server'
+      : 'Files stored on this server';
+    $('clear-lib').hidden = !items.length;
+    const box = $('lib-list');
+    if (!items.length) {
+      box.innerHTML = `<div class="lib-empty">
+        <img src="/static/empty-state.png" alt="" style="width:140px;height:auto;margin-bottom:14px">
+        <div style="margin-top:4px;font-weight:600">Nothing downloaded yet</div>
+        <div style="margin-top:4px;color:#575d78">Switch to <strong style="color:#8b90a8;cursor:pointer" onclick="showPage('download')">Download</strong> to grab your first video</div>
+      </div>`;
+      return;
+    }
+    box.innerHTML = items.map(it => `
+      <div class="lib-item" data-name="${esc(it.name)}">
+        <div class="lib-icon ${it.kind}">${it.kind === 'audio' ? ICON_AUDIO : ICON_VIDEO}</div>
+        <div class="lib-meta">
+          <div class="lib-name">${esc(it.name)}</div>
+          <div class="lib-sub">${esc(it.size)} · ${esc(it.date)} · ${it.kind === 'audio' ? 'MP3' : 'MP4'}</div>
+          ${(it.location || it.ip || it.source_url) ? `<div class="lib-track">${[
+            it.location ? esc(it.location) : '',
+            it.ip ? 'from ' + esc(it.ip) : '',
+            it.source_url ? `<a href="${esc(it.source_url)}" target="_blank" rel="noopener">Source ↗</a>` : '',
+          ].filter(Boolean).join(' · ')}</div>` : ''}
+        </div>
+        <div class="lib-actions">
+          <a class="icon-btn" href="${esc(it.url)}" title="Save to device" aria-label="Save to device">${ICON_DL}</a>
+          <button class="icon-btn danger" onclick="deleteFile(this)" title="Delete from server" aria-label="Delete from server">${ICON_TRASH}</button>
+        </div>
+      </div>`).join('');
+  }
+
+  async function deleteFile(btn) {
+    const name = btn.closest('.lib-item').dataset.name;
+    if (!confirm('Delete "' + name + '" from the server?')) return;
+    try {
+      const r = await fetch('/api/library/' + encodeURIComponent(name), {method: 'DELETE'});
+      const data = await r.json();
+      if (data.error) { toast(data.error, true); return; }
+      toast('Deleted ✓');
+      loadLibrary();
+    } catch {
+      toast('Delete failed', true);
+    }
+  }
+
+  async function clearLibrary() {
+    if (!confirm('Remove all downloaded files from the server?')) return;
+    try {
+      const r = await fetch('/api/library/clear', {method: 'POST'});
+      const data = await r.json();
+      toast('Cleared ' + (data.removed || 0) + ' files ✓');
+      loadLibrary();
+    } catch {
+      toast('Clear failed', true);
+    }
+  }
+
+  /* ---------- init ---------- */
+  $('url').addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+
+  // mouse follower for the download button glow
+  document.addEventListener('mouseover', e => {
+    const btn = e.target.closest('.dl-btn');
+    if (btn) {
+      const r = btn.getBoundingClientRect();
+      btn.style.setProperty('--mx', ((e.clientX - r.left) / r.width * 100).toFixed(1) + '%');
+      btn.style.setProperty('--my', ((e.clientY - r.top) / r.height * 100).toFixed(1) + '%');
+    }
+  });
+  fetch('/api/library').then(r => r.json()).then(d => {
+    const n = (d.items || []).length;
+    $('lib-count').hidden = !n;
+    $('lib-count').textContent = n;
+  }).catch(() => {});
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  }
+</script>
+</body>
+</html>
